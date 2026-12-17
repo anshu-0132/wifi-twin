@@ -96,9 +96,15 @@ describe("Idempotent TimescaleDB & MQTT ingestion", () => {
     const probeEventId = randomUUID();
     createdSessionIds.push(sessionId);
 
+    const collectorUsername = process.env.TEST_MQTT_COLLECTOR_USERNAME ?? "collector-win";
+    const collectorPassword = process.env.TEST_MQTT_COLLECTOR_PASSWORD;
+    if (!collectorPassword) {
+      throw new Error("TEST_MQTT_COLLECTOR_PASSWORD must be set in backend/.env");
+    }
+
     const collectorClient = mqtt.connect(process.env.MQTT_URL ?? "mqtt://localhost:1883", {
-      username: "collector-win",
-      password: "collector_dev_pw",
+      username: collectorUsername,
+      password: collectorPassword,
       clientId: `test-collector-${Date.now()}`
     });
 

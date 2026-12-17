@@ -1,7 +1,7 @@
 # Generate infrastructure/mosquitto/passwd locally (gitignored) using Docker:
 # docker run --rm -v "${PWD}/infrastructure/mosquitto:/mosquitto/config" eclipse-mosquitto:2 sh -c "
-#   mosquitto_passwd -b -c /mosquitto/config/passwd wifitwin-backend backend_dev_pw &&
-#   mosquitto_passwd -b /mosquitto/config/passwd collector-win collector_dev_pw &&
-#   mosquitto_passwd -b /mosquitto/config/passwd wifitwin-ml ml_dev_pw &&
-#   chown 1883:1883 /mosquitto/config/passwd && chmod 0640 /mosquitto/config/passwd
+#   mosquitto_passwd -b -c /mosquitto/config/passwd wifitwin-backend <BACKEND_PW> &&
+#   mosquitto_passwd -b /mosquitto/config/passwd collector-win <COLLECTOR_PW> &&
+#   mosquitto_passwd -b /mosquitto/config/passwd wifitwin-ml <ML_PW> &&
+#   chown 1883:1883 /mosquitto/config/passwd && chmod 0644 /mosquitto/config/passwd
 # "

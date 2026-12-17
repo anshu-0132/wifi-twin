@@ -1,6 +1,6 @@
 services:
   timescaledb:
-    image: timescale/timescaledb:latest-pg16
+    image: timescale/timescaledb:2.32.3-pg16@sha256:753531ae62fe50d3c9c0820b495521fac46652da6b6f21de634ab081114a8f7b
     container_name: wifitwin-timescaledb
     restart: unless-stopped
     environment:
@@ -31,7 +31,7 @@ services:
       - mosquitto_data:/mosquitto/data
       - mosquitto_log:/mosquitto/log
     healthcheck:
-      test: ["CMD-SHELL", "mosquitto_sub -h localhost -p 1883 -u wifitwin-backend -P ${MQTT_BACKEND_PASSWORD:-backend_dev_pw} -t '$$SYS/broker/uptime' -C 1 -W 3 >/dev/null 2>&1"]
+      test: ["CMD-SHELL", "mosquitto_sub -h localhost -p 1883 -u wifitwin-backend -P ${MQTT_BACKEND_PASSWORD:?Set MQTT_BACKEND_PASSWORD in infrastructure/.env} -t '$$SYS/broker/uptime' -C 1 -W 3 >/dev/null 2>&1"]
       interval: 10s
       timeout: 5s
       retries: 5

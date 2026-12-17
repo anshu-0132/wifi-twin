@@ -19,7 +19,7 @@ export function loadConfig(): AppConfig {
     databaseUrl: process.env.DATABASE_URL ?? "",
     mqttUrl: process.env.MQTT_URL ?? "mqtt://localhost:1883",
     mqttUsername: process.env.MQTT_USERNAME ?? "wifitwin-backend",
-    mqttPassword: process.env.MQTT_PASSWORD ?? "backend_dev_pw",
+    mqttPassword: process.env.MQTT_PASSWORD ?? "",
     enableOllama: process.env.ENABLE_OLLAMA === "true",
     ollamaUrl: process.env.OLLAMA_URL ?? "http://localhost:11434",
     enableOtel: process.env.ENABLE_OTEL === "true"
