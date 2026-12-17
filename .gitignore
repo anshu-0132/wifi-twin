@@ -1,0 +1,34 @@
+# Node / TypeScript
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+infrastructure/mosquitto/passwd
+
+# Local Data Buffers & ML Artifacts
+collector/buffer/
+ml/artifacts/
+*.parquet
+*.joblib
+*.pkl
+
+# IDE & OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

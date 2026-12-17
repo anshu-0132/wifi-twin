@@ -1,0 +1,285 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum WallMaterial {
+  DRYWALL
+  BRICK
+  CONCRETE
+  GLASS
+  WOOD
+  METAL
+}
+
+enum FrequencyBand {
+  GHZ_2_4
+  GHZ_5
+  GHZ_6
+}
+
+enum SessionStatus {
+  ACTIVE
+  PAUSED
+  COMPLETED
+}
+
+enum MlModelType {
+  IDW
+  LOG_DISTANCE
+  LINEAR_REGRESSION
+  RANDOM_FOREST
+  HIST_GRADIENT_BOOSTING
+}
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+model Floorplan {
+  id             String               @id @default(uuid()) @db.Uuid
+  name           String
+  widthM         Float                @map("width_m")
+  depthM         Float                @map("depth_m")
+  defaultHeightM Float?               @map("default_height_m")
+  scalePxPerM    Float?               @map("scale_px_per_m")
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  walls          WallSegment[]
+  accessPoints   AccessPoint[]
+  sessions       MeasurementSession[]
+  mlModels       MlModel[]
+  predictionRuns PredictionRun[]
+  aiDiagnostics  AiDiagnostic[]
+
+  @@map("floorplans")
+}
+
+model WallSegment {
+  id               String       @id @default(uuid()) @db.Uuid
+  floorplanId      String       @map("floorplan_id") @db.Uuid
+  x1               Float
+  y1               Float
+  x2               Float
+  y2               Float
+  heightM          Float?       @map("height_m")
+  material         WallMaterial @default(DRYWALL)
+  attenuation24gDb Float        @default(3.0) @map("attenuation_24g_db")
+  attenuation5gDb  Float        @default(5.0) @map("attenuation_5g_db")
+  attenuation6gDb  Float        @default(7.0) @map("attenuation_6g_db")
+  floorplan        Floorplan    @relation(fields: [floorplanId], references: [id], onDelete: Cascade)
+
+  @@index([floorplanId])
+  @@map("wall_segments")
+}
+
+model AccessPoint {
+  id             String        @id @default(uuid()) @db.Uuid
+  floorplanId    String        @map("floorplan_id") @db.Uuid
+  label          String
+  bssid          String
+  ssid           String?
+  band           FrequencyBand
+  channel        Int?
+  x              Float
+  y              Float
+  z              Float?
+  isManaged      Boolean       @default(true) @map("is_managed")
+  placementEpoch Int           @default(1) @map("placement_epoch")
+  floorplan      Floorplan     @relation(fields: [floorplanId], references: [id], onDelete: Cascade)
+
+  @@index([floorplanId, bssid])
+  @@map("access_points")
+}
+
+model MeasurementSession {
+  id                   String                    @id @default(uuid()) @db.Uuid
+  floorplanId          String                    @map("floorplan_id") @db.Uuid
+  name                 String
+  collectorHost        String                    @map("collector_host")
+  adapterGuid          String                    @map("adapter_guid")
+  adapterModel         String?                   @map("adapter_model")
+  laptopOrientationDeg Float?                    @map("laptop_orientation_deg")
+  status               SessionStatus             @default(ACTIVE)
+  startedAt            DateTime                  @default(now()) @map("started_at") @db.Timestamptz(6)
+  endedAt              DateTime?                 @map("ended_at") @db.Timestamptz(6)
+  floorplan            Floorplan                 @relation(fields: [floorplanId], references: [id], onDelete: Cascade)
+  waypoints            CalibrationWaypoint[]
+  smoothedMeasurements WifiMeasurementSmoothed[]
+
+  @@index([floorplanId, startedAt(sort: Desc)])
+  @@map("measurement_sessions")
+}
+
+model CalibrationWaypoint {
+  id                   String                    @id @default(uuid()) @db.Uuid
+  sessionId            String                    @map("session_id") @db.Uuid
+  seq                  Int
+  x                    Float
+  y                    Float
+  z                    Float?
+  note                 String?
+  recordedAt           DateTime                  @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  session              MeasurementSession        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  smoothedMeasurements WifiMeasurementSmoothed[]
+
+  @@unique([sessionId, seq])
+  @@map("calibration_waypoints")
+}
+
+model WifiMeasurementSmoothed {
+  id            String              @id @default(uuid()) @db.Uuid
+  sessionId     String              @map("session_id") @db.Uuid
+  waypointId    String              @map("waypoint_id") @db.Uuid
+  bssid         String
+  windowStart   DateTime            @map("window_start") @db.Timestamptz(6)
+  windowEnd     DateTime            @map("window_end") @db.Timestamptz(6)
+  sampleCount   Int                 @map("sample_count")
+  medianRssiDbm Float               @map("median_rssi_dbm")
+  meanRssiDbm   Float               @map("mean_rssi_dbm")
+  stdRssiDb     Float?              @map("std_rssi_db")
+  iqrRssiDb     Float?              @map("iqr_rssi_db")
+  session       MeasurementSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  waypoint      CalibrationWaypoint @relation(fields: [waypointId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, waypointId, bssid, windowStart])
+  @@map("wifi_measurements_smoothed")
+}
+
+model MlModel {
+  id              String          @id @default(uuid()) @db.Uuid
+  floorplanId     String          @map("floorplan_id") @db.Uuid
+  modelType       MlModelType     @map("model_type")
+  targetBssid     String?         @map("target_bssid")
+  placementEpoch  Int             @default(1) @map("placement_epoch")
+  cvStrategy      String          @default("SpatialBlockGroupKFold-5") @map("cv_strategy")
+  maeDb           Float           @map("mae_db")
+  rmseDb          Float           @map("rmse_db")
+  foldMetricsJson Json            @map("fold_metrics_json")
+  artifactPath    String?         @map("artifact_path")
+  isActive        Boolean         @default(false) @map("is_active")
+  trainedAt       DateTime        @default(now()) @map("trained_at") @db.Timestamptz(6)
+  floorplan       Floorplan       @relation(fields: [floorplanId], references: [id], onDelete: Cascade)
+  predictionRuns  PredictionRun[]
+
+  @@index([floorplanId, isActive])
+  @@map("ml_models")
+}
+
+model PredictionRun {
+  id              String           @id @default(uuid()) @db.Uuid
+  modelId         String           @map("model_id") @db.Uuid
+  floorplanId     String           @map("floorplan_id") @db.Uuid
+  gridResolutionM Float            @map("grid_resolution_m")
+  fixedZM         Float?           @map("fixed_z_m")
+  cellCount       Int              @default(0) @map("cell_count")
+  status          JobStatus        @default(PENDING)
+  errorMessage    String?          @map("error_message")
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  model           MlModel          @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  floorplan       Floorplan        @relation(fields: [floorplanId], references: [id], onDelete: Cascade)
+  cells           GridPrediction[]
+
+  @@index([floorplanId, createdAt(sort: Desc)])
+  @@map("prediction_runs")
+}
+
+model GridPrediction {
+  id               BigInt        @id @default(autoincrement())
+  runId            String        @map("run_id") @db.Uuid
+  x                Float
+  y                Float
+  z                Float?
+  predictedRssiDbm Float         @map("predicted_rssi_dbm")
+  bestBssid        String?       @map("best_bssid")
+  isWeakCoverage   Boolean       @default(false) @map("is_weak_coverage")
+  run              PredictionRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId, x, y])
+  @@map("grid_predictions")
+}
+
+model AiDiagnostic {
+  id               String    @id @default(uuid()) @db.Uuid
+  floorplanId      String    @map("floorplan_id") @db.Uuid
+  sessionId        String?   @map("session_id") @db.Uuid
+  predictionRunId  String?   @map("prediction_run_id") @db.Uuid
+  ollamaModel      String    @map("ollama_model")
+  responseMarkdown String    @map("response_markdown") @db.Text
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  floorplan        Floorplan @relation(fields: [floorplanId], references: [id], onDelete: Cascade)
+
+  @@index([floorplanId, createdAt(sort: Desc)])
+  @@map("ai_diagnostics")
+}
+
+// =====================================================================
+// TimescaleDB Hypertables: composite PK & UNIQUE indexes include `time`
+// =====================================================================
+
+model WifiMeasurementRaw {
+  eventId       String   @map("event_id") @db.Uuid
+  scanId        String   @map("scan_id") @db.Uuid
+  time          DateTime @db.Timestamptz(6)
+  sessionId     String   @map("session_id") @db.Uuid
+  waypointId    String?  @map("waypoint_id") @db.Uuid
+  collectorHost String   @map("collector_host")
+  bssid         String
+  ssid          String
+  rssiDbm       Int      @map("rssi_dbm") @db.SmallInt
+  linkQuality   Int?     @map("link_quality") @db.SmallInt
+  frequencyKhz  Int      @map("frequency_khz")
+  channel       Int      @db.SmallInt
+  band          String
+  phyType       String   @map("phy_type")
+  isConnected   Boolean  @default(false) @map("is_connected")
+  x             Float?
+  y             Float?
+  z             Float?
+
+  @@id([eventId, time])
+  @@unique([scanId, bssid, time])
+  @@index([sessionId, bssid, time(sort: Desc)])
+  @@index([waypointId, time(sort: Desc)])
+  @@map("wifi_measurements_raw")
+}
+
+model InterfaceTelemetry {
+  eventId        String   @map("event_id") @db.Uuid
+  time           DateTime @db.Timestamptz(6)
+  sessionId      String   @map("session_id") @db.Uuid
+  collectorHost  String   @map("collector_host")
+  adapterGuid    String   @map("adapter_guid")
+  connectedBssid String?  @map("connected_bssid")
+  rxRateKbps     Int?     @map("rx_rate_kbps")
+  txRateKbps     Int?     @map("tx_rate_kbps")
+  signalQuality  Int?     @map("signal_quality") @db.SmallInt
+  authAlgo       String?  @map("auth_algo")
+
+  @@id([eventId, time])
+  @@index([sessionId, time(sort: Desc)])
+  @@map("interface_telemetry")
+}
+
+model NetworkProbeTelemetry {
+  eventId                String   @map("event_id") @db.Uuid
+  time                   DateTime @db.Timestamptz(6)
+  sessionId              String   @map("session_id") @db.Uuid
+  waypointId             String?  @map("waypoint_id") @db.Uuid
+  targetHost             String   @map("target_host")
+  rttMs                  Float?   @map("rtt_ms")
+  jitterMs               Float?   @map("jitter_ms")
+  packetLossPct          Float?   @map("packet_loss_pct")
+  measuredThroughputMbps Float?   @map("measured_throughput_mbps")
+
+  @@id([eventId, time])
+  @@index([sessionId, time(sort: Desc)])
+  @@map("network_probe_telemetry")
+}
